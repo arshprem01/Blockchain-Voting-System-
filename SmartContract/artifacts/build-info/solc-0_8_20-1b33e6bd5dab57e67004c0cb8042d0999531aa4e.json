@@ -1,0 +1,35 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_20-1b33e6bd5dab57e67004c0cb8042d0999531aa4e",
+  "solcVersion": "0.8.20",
+  "solcLongVersion": "0.8.20+commit.a1b79de6",
+  "userSourceNameMap": {
+    "contracts/Voting.sol": "project/contracts/Voting.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/Voting.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\ncontract Voting {\n    struct Vote {\n        string id;\n        string candidateId;\n        uint256 timestamp;\n        address voter;\n    }\n\n    Vote[] public votes;\n    mapping(address => bool) public hasVoted;\n\n    // The backend's public address that signs authorization tokens\n    address public adminSigner;\n\n    event VoteCast(address indexed voter, string candidateId, uint256 timestamp);\n\n    constructor(address _adminSigner) {\n        adminSigner = _adminSigner;\n    }\n\n    function castVote(\n        string memory _candidateId, \n        string memory _voteId, \n        bytes memory signature\n    ) public {\n        require(!hasVoted[msg.sender], \"Voter has already cast a vote\");\n\n        // Hash the voter's address to verify authorization\n        bytes32 messageHash = keccak256(abi.encodePacked(msg.sender));\n        bytes32 ethSignedMessageHash = getEthSignedMessageHash(messageHash);\n\n        // Verify the signature is from the trusted admin backend\n        require(recoverSigner(ethSignedMessageHash, signature) == adminSigner, \"Unauthorized: Failed biometric verification signature\");\n\n        hasVoted[msg.sender] = true;\n\n        Vote memory newVote = Vote({\n            id: _voteId,\n            candidateId: _candidateId,\n            timestamp: block.timestamp * 1000, // Matching JS Date.now() format\n            voter: msg.sender\n        });\n\n        votes.push(newVote);\n\n        emit VoteCast(msg.sender, _candidateId, block.timestamp);\n    }\n\n    function getAllVotes() public view returns (Vote[] memory) {\n        return votes;\n    }\n\n    function checkVoterHasVoted(address _voter) public view returns (bool) {\n        return hasVoted[_voter];\n    }\n\n    // Standard string prep for ethereum signed messages\n    function getEthSignedMessageHash(bytes32 _messageHash) public pure returns (bytes32) {\n        return keccak256(abi.encodePacked(\"\\x19Ethereum Signed Message:\\n32\", _messageHash));\n    }\n\n    // Recover the signer address from the signature\n    function recoverSigner(bytes32 _ethSignedMessageHash, bytes memory _signature) public pure returns (address) {\n        (bytes32 r, bytes32 s, uint8 v) = splitSignature(_signature);\n        return ecrecover(_ethSignedMessageHash, v, r, s);\n    }\n\n    // Split signature into r, s, v components\n    function splitSignature(bytes memory sig) public pure returns (bytes32 r, bytes32 s, uint8 v) {\n        require(sig.length == 65, \"Invalid signature length\");\n\n        assembly {\n            // first 32 bytes, after the length prefix\n            r := mload(add(sig, 32))\n            // second 32 bytes\n            s := mload(add(sig, 64))\n            // final byte (first byte of the next 32 bytes)\n            v := byte(0, mload(add(sig, 96)))\n        }\n    }\n}\n"
+      }
+    }
+  }
+}
